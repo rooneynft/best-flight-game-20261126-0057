@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Through the Ages — Museum Terbang</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1420;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #app { position: fixed; inset: 0; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---- HUD ---- */
+  #hud { position: absolute; inset: 0; pointer-events: none; color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,.8); z-index: 5; }
+  .hud-top { display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 14px 18px; gap: 12px; }
+  .hud-plane { display: flex; flex-direction: column; }
+  #hud-plane-name { font-size: 22px; font-weight: 700; letter-spacing: .04em; }
+  #hud-era-name { font-size: 13px; opacity: .85; }
+  .hud-mission { text-align: center; max-width: 44%; }
+  #hud-objective { font-size: 14px; display: block; }
+  #hud-rings { font-size: 16px; font-weight: 700; display: block; margin-top: 2px; }
+  .hud-bars { display: flex; flex-direction: column; gap: 6px; }
+  .hud-bar { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .08em; }
+  .bar { width: 130px; height: 10px; background: rgba(255,255,255,.28); border-radius: 5px; overflow: hidden; }
+  .fill { height: 100%; }
+  .fill.fuel { background: #57c84d; }
+  .fill.hull { background: #e8a820; }
+  #hud-message { position: absolute; top: 22%; left: 0; right: 0; text-align: center;
+    font-size: 30px; font-weight: 700; opacity: 0; transition: opacity .25s; }
+  #hud-message.show { opacity: 1; }
+  .hud-bottom { position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; justify-content: space-between; align-items: flex-end; padding: 14px 22px; }
+  .hud-gauge { display: flex; flex-direction: column; align-items: center; gap: 4px;
+    font-size: 11px; letter-spacing: .08em; }
+  .vbar { width: 16px; height: 90px; background: rgba(255,255,255,.28); border-radius: 8px;
+    overflow: hidden; display: flex; align-items: flex-end; }
+  .vfill { width: 100%; height: 0%; background: #e8a820; }
+  .hud-inst { display: flex; gap: 38px; }
+  .inst { display: flex; flex-direction: column; align-items: center; }
+  .inst-val { font-size: 38px; font-weight: 700; line-height: 1; }
+  .inst-unit { font-size: 12px; letter-spacing: .12em; opacity: .85; margin-top: 3px; }
+  .hud-timer { text-align: right; font-size: 18px; font-weight: 600; }
+  #hud-score { display: block; font-size: 14px; font-weight: 400; opacity: .9; }
+
+  /* Era looks */
+  #hud.vintage { font-family: Georgia, "Times New Roman", serif; }
+  #hud.vintage .inst-val { color: #f2d98c; }
+  #hud.vintage #hud-message { color: #ffe9a8; }
+  #hud.war { font-family: "Courier New", ui-monospace, monospace; }
+  #hud.war .inst-val { color: #9fd8ff; }
+  #hud.war #hud-message { color: #bfe6ff; }
+
+  /* ---- Screens ---- */
+  #screens { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: rgba(8, 12, 22, .78); color: #f2ead8; padding: 24px; pointer-events: auto; }
+  .screen h1 { font-size: 54px; letter-spacing: .12em; margin: 0 0 6px; color: #f2d98c; }
+  .screen h2 { font-size: 36px; letter-spacing: .08em; margin: 0 0 6px; color: #f2d98c; }
+  .screen .sub { font-size: 17px; opacity: .9; margin: 0 0 14px; }
+  .screen .desc { font-size: 16px; line-height: 1.55; max-width: 640px; margin: 0 0 18px; }
+  .screen .goal { font-size: 16px; font-weight: 700; color: #ffd97a; max-width: 640px; }
+  .screen .keys { font-size: 13px; opacity: .75; margin-top: 20px; }
+  .how { max-width: 640px; font-size: 15px; line-height: 1.5; margin-top: 12px;
+    border: 1px solid rgba(242,217,140,.4); border-radius: 8px; padding: 12px 16px; }
+  .btn-row { display: flex; gap: 12px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+  .btn-row button { padding: 13px 24px; font-size: 16px; font-weight: 700; cursor: pointer;
+    background: #c8a24a; color: #1a1408; border: none; border-radius: 5px; }
+  .btn-row button:hover { background: #dcb45e; }
+  #hangar-cards { display: grid; grid-template-columns: repeat(2, minmax(280px, 380px));
+    gap: 14px; margin: 10px 0 16px; }
+  .card { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.28);
+    border-radius: 8px; padding: 16px; text-align: left; cursor: pointer; }
+  .card:hover { border-color: #f2d98c; background: rgba(255,255,255,.13); }
+  .card.locked { opacity: .5; cursor: default; }
+  .card.locked:hover { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.08); }
+  .card-year { font-size: 13px; letter-spacing: .15em; color: #f2d98c; }
+  .card-name { font-size: 21px; font-weight: 700; margin: 2px 0 6px; }
+  .card-blurb { font-size: 14px; line-height: 1.45; opacity: .9; min-height: 40px; }
+  .card-stats { font-size: 12px; opacity: .8; margin: 8px 0 4px; display: flex; gap: 14px; }
+  .card-mission { font-size: 13px; color: #ffd97a; }
+  .hidden { display: none !important; }
+  #shot-ready { position: fixed; left: 8px; top: 8px; z-index: 50; color: #fff;
+    background: rgba(0,0,0,.6); padding: 2px 8px; font-size: 12px; }
+  #selftest { position: fixed; left: 0; top: 0; z-index: 50; background: #fff; color: #000;
+    font-size: 12px; margin: 0; padding: 8px; max-width: 90vw; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="./three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
