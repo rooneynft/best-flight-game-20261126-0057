@@ -53,6 +53,32 @@ const RING_SETS = {
     [300, 90, 0],
     [850, 70, 0],
   ],
+  ornithopter: [
+    [250, 55, 60],
+    [420, 70, 80],
+    [600, 75, 0],
+    [780, 70, -120],
+    [950, 65, 40],
+  ],
+  b17: [
+    [400, 130, 0],
+    [650, 150, 80],
+    [900, 160, 0],
+    [1150, 150, -80],
+    [1400, 140, 0],
+  ],
+  concorde: [
+    [-400, 180, 0],
+    [400, 240, 60],
+    [1200, 255, -40],
+    [2000, 250, 40],
+    [2800, 245, 0],
+  ],
+  sr71: [
+    [900, 180, 0],
+    [1800, 280, 40],
+    [2400, 300, 0],
+  ],
   spitfire: [
     [180, 70, -260],
     [300, 85, -120],
@@ -69,6 +95,14 @@ const FLAK_SETS = {
     [-80, 85, -270],
     [180, 80, -290],
     [380, 75, -270],
+  ],
+  b17: [
+    [500, 140, 180],
+    [750, 150, -180],
+    [1000, 155, 180],
+    [1250, 145, -180],
+    [650, 140, 200],
+    [1100, 150, -200],
   ],
 };
 
@@ -132,6 +166,7 @@ export function createMission(planeId, flight, scene, heightAt, onEvent) {
     ringsHit: 0,
     totalRings: positions.length,
     score: 0,
+    bonusDistance: 0,
     scoreText: '',
     complete: false,
     failed: false,
@@ -144,14 +179,20 @@ export function createMission(planeId, flight, scene, heightAt, onEvent) {
     ring.disc.material.color.set('#37c837');
     state.ringsHit++;
     state.score += 100;
-    onEvent(`Ring ${state.ringsHit}/${state.totalRings}! +100`);
+    // The Flyer's rings add distance, not just score (the briefing says so).
+    if (planeId === 'wright') {
+      state.bonusDistance += 250;
+      onEvent(`Ring ${state.ringsHit}/${state.totalRings}! +250 m`);
+    } else {
+      onEvent(`Ring ${state.ringsHit}/${state.totalRings}! +100`);
+    }
     checkWin();
   }
 
   function checkWin() {
     if (state.complete || state.failed) return;
     if (planeId === 'wright') {
-      if (flight.state.maxDistance >= cfg.winDistance) {
+      if (flight.state.maxDistance + state.bonusDistance >= cfg.winDistance) {
         state.complete = true;
         state.score += 200;
         onEvent('Mission complete! The Flyer flew 1,500 m.');
@@ -159,7 +200,13 @@ export function createMission(planeId, flight, scene, heightAt, onEvent) {
     } else if (state.ringsHit >= cfg.winRings) {
       state.complete = true;
       state.score += 200;
-      onEvent('Mission complete! All rings threaded.');
+      if (planeId === 'concorde') {
+        const bonus = Math.max(0, Math.round(120 - flight.state.time) * 2);
+        state.score += bonus;
+        onEvent(`Mission complete! Crossing in ${Math.round(flight.state.time)}s, speed bonus +${bonus}.`);
+      } else {
+        onEvent('Mission complete! All rings threaded.');
+      }
     }
   }
 
@@ -218,7 +265,7 @@ export function createMission(planeId, flight, scene, heightAt, onEvent) {
     }
     // Score text.
     if (planeId === 'wright') {
-      state.scoreText = `Distance ${Math.round(flight.state.maxDistance)} m / ${cfg.winDistance} m`;
+      state.scoreText = `Distance ${Math.round(flight.state.maxDistance + state.bonusDistance)} m / ${cfg.winDistance} m`;
     } else {
       state.scoreText = `Score ${state.score}`;
     }
@@ -226,7 +273,10 @@ export function createMission(planeId, flight, scene, heightAt, onEvent) {
   }
 
   function nextTarget() {
-    const next = rings.find((r) => !r.hit);
+    // Skip rings the plane has flown well past: chasing one back at jet
+    // speed means endless wide turns. A skipped ring stays hittable by hand.
+    let next = rings.find((r) => !r.hit && flight.state.pos.x < r.pos.x + 200);
+    if (!next) next = rings.find((r) => !r.hit);
     if (next) return { x: next.pos.x, y: next.pos.y, z: next.pos.z };
     // No rings left: fly on east, level.
     return { x: flight.state.pos.x + 600, y: 70, z: flight.state.pos.z };

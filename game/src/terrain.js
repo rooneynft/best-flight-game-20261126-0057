@@ -141,13 +141,13 @@ function paintGround(era) {
     ]);
   }
 
-  // River (front + kitty hawk): a meandering blue band.
-  if (era.id === 'front' || era.id === 'kittyhawk') {
+  // River (front + kitty hawk + florence): a meandering blue band.
+  if (era.id === 'front' || era.id === 'kittyhawk' || era.id === 'florence') {
     g.strokeStyle = p.water;
     g.lineWidth = 12;
     g.lineJoin = 'round';
     g.beginPath();
-    const riverZ = era.id === 'front' ? 420 : -420;
+    const riverZ = era.id === 'front' ? 420 : era.id === 'florence' ? 330 : -420;
     for (let x = -s / 2; x <= s / 2; x += 60) {
       const z = riverZ + Math.sin(x * 0.004 + era.seed) * 90;
       const [tx, ty] = worldToTex(era, x, z);
@@ -228,6 +228,12 @@ function paintGround(era) {
   }
   if (era.id === 'dover') city(-260, 240, 40, 220);
   if (era.id === 'front') city(-420, 320, 34, 200);
+  if (era.id === 'florence') city(420, 80, 70, 320);
+  if (era.id === 'highalt') city(900, 0, 70, 420);
+  if (era.id === 'supersonic') {
+    city(-1650, 0, 60, 260);
+    city(1500, 0, 60, 260);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -270,6 +276,28 @@ function buildSky(era) {
   sun.position.copy(sunDir).multiplyScalar(2900);
   sun.lookAt(0, 0, 0);
   group.add(sun);
+
+  // Stars: only where the sky is dark enough (the stratosphere).
+  if (era.stars) {
+    const starCount = 500;
+    const positions = new Float32Array(starCount * 3);
+    const srng = mulberry32(era.seed * 17 + 1);
+    for (let i = 0; i < starCount; i++) {
+      const a = srng() * Math.PI * 2;
+      const e = Math.asin(srng() * 0.95 + 0.05);
+      const r = 3000;
+      positions[i * 3] = Math.cos(e) * Math.cos(a) * r;
+      positions[i * 3 + 1] = Math.sin(e) * r;
+      positions[i * 3 + 2] = Math.cos(e) * Math.sin(a) * r;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const stars = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, fog: false }),
+    );
+    group.add(stars);
+  }
   return { group, sunDir };
 }
 
@@ -287,7 +315,8 @@ function buildClouds(era) {
       puff.scale.y = 0.45;
       cloud.add(puff);
     }
-    cloud.position.set((rng() - 0.5) * era.size * 0.9, 150 + rng() * 90, (rng() - 0.5) * era.size * 0.9);
+    const base = era.cloudBase ?? 150;
+    cloud.position.set((rng() - 0.5) * era.size * 0.9, base + rng() * 90, (rng() - 0.5) * era.size * 0.9);
     group.add(cloud);
   }
   return group;
@@ -425,7 +454,16 @@ export function buildDecor(era, heightAt) {
           ? [[-260, 240]]
           : era.id === 'front'
             ? [[-420, 320]]
-            : [[-500, 300]];
+            : era.id === 'florence'
+              ? [[420, 80]]
+              : era.id === 'highalt'
+                ? [[900, 0]]
+                : era.id === 'supersonic'
+                  ? [
+                      [-1650, 0],
+                      [1500, 0],
+                    ]
+                  : [[-500, 300]];
     let placed = 0;
     for (let i = 0; i < era.houses; i++) {
       const c = centres[i % centres.length];
@@ -619,6 +657,129 @@ export function buildDecor(era, heightAt) {
     eiffel.add(spire);
     eiffel.position.set(1500, heightAt(1500, 0), 0);
     group.add(eiffel);
+  }
+
+  // Florence: the Duomo with its great dome, Giotto's bell tower, and the
+  // Palazzo Vecchio tower — plus cypress trees and the Ponte Vecchio.
+  if (era.id === 'florence') {
+    const stone = new THREE.MeshStandardMaterial({ color: '#d8c9a8', roughness: 1 });
+    const terra = new THREE.MeshStandardMaterial({ color: '#a8542e', roughness: 1 });
+    const marble = new THREE.MeshStandardMaterial({ color: '#e8e0d0', roughness: 0.9 });
+    // Duomo: drum + dome + lantern, right on the ring path.
+    const duomo = new THREE.Group();
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 12, 12), marble);
+    drum.position.y = 6;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(16, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), terra);
+    dome.position.y = 12;
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.5, 6, 8), marble);
+    lantern.position.y = 30;
+    duomo.add(drum);
+    duomo.add(dome);
+    duomo.add(lantern);
+    duomo.position.set(420, heightAt(420, 80), 80);
+    group.add(duomo);
+    // Giotto's campanile: tall slim tower beside the Duomo.
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(8, 46, 8), marble);
+    tower.position.set(392, heightAt(392, 80) + 23, 80);
+    group.add(tower);
+    // Palazzo Vecchio: crenellated tower across the square.
+    const palazzo = new THREE.Group();
+    const pbase = new THREE.Mesh(new THREE.BoxGeometry(18, 14, 14), stone);
+    pbase.position.y = 7;
+    const ptower = new THREE.Mesh(new THREE.BoxGeometry(7, 30, 7), stone);
+    ptower.position.set(0, 29, 0);
+    palazzo.add(pbase);
+    palazzo.add(ptower);
+    palazzo.position.set(470, heightAt(470, 140), 140);
+    group.add(palazzo);
+    // Cypress trees: tall thin cones in a row along the road to the city.
+    const cypGeo = new THREE.ConeGeometry(1.6, 15, 6);
+    const cypMat = new THREE.MeshStandardMaterial({ color: '#1e3d1e', roughness: 1 });
+    for (let i = 0; i < 14; i++) {
+      const cx = 120 + i * 42;
+      const cz = 170 + (i % 2) * 14;
+      const cyp = new THREE.Mesh(cypGeo, cypMat);
+      cyp.position.set(cx, heightAt(cx, cz) + 7, cz);
+      group.add(cyp);
+    }
+    // Ponte Vecchio: a low bridge with little shops, over the Arno.
+    const bridge = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(9, 2, 46), stone);
+    deck.position.y = 3;
+    bridge.add(deck);
+    for (const pz of [-14, 14]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 4), stone);
+      pier.position.set(0, 0.5, pz);
+      bridge.add(pier);
+    }
+    for (let i = -2; i <= 2; i++) {
+      const shop = new THREE.Mesh(new THREE.BoxGeometry(7, 3.5, 6), terra);
+      shop.position.set(0, 5.5, i * 9);
+      bridge.add(shop);
+    }
+    bridge.position.set(420, heightAt(420, 330), 330);
+    group.add(bridge);
+  }
+
+  // High over Europe: the target factory — smokestacks, sheds, flak towers.
+  if (era.id === 'highalt') {
+    const brick = new THREE.MeshStandardMaterial({ color: '#7a4a38', roughness: 1 });
+    const steel = new THREE.MeshStandardMaterial({ color: '#5a5a5a', roughness: 0.7, metalness: 0.3 });
+    for (const [sx, sz] of [
+      [880, -40],
+      [920, 30],
+    ]) {
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(3, 4.5, 34, 10), brick);
+      stack.position.set(sx, heightAt(sx, sz) + 17, sz);
+      group.add(stack);
+      const smoke = new THREE.Mesh(
+        new THREE.SphereGeometry(6, 8, 6),
+        new THREE.MeshStandardMaterial({ color: '#c8c8c8', roughness: 1, transparent: true, opacity: 0.55 }),
+      );
+      smoke.position.set(sx, heightAt(sx, sz) + 38, sz);
+      group.add(smoke);
+    }
+    for (let i = 0; i < 4; i++) {
+      const shed = new THREE.Mesh(new THREE.BoxGeometry(26, 8, 16), steel);
+      shed.position.set(860 + i * 30, heightAt(860 + i * 30, 60) + 4, 60);
+      group.add(shed);
+    }
+    for (const [tx, tz] of [
+      [760, 120],
+      [1040, -120],
+    ]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(14, 18, 14), new THREE.MeshStandardMaterial({ color: '#6a6a66', roughness: 1 }));
+      tower.position.set(tx, heightAt(tx, tz) + 9, tz);
+      group.add(tower);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 8, 6), steel);
+      barrel.position.set(tx, heightAt(tx, tz) + 21, tz);
+      group.add(barrel);
+    }
+  }
+
+  // Above the clouds: London at the west coast, New York at the east.
+  if (era.id === 'supersonic') {
+    const skyMat = new THREE.MeshStandardMaterial({ color: '#4a4a55', roughness: 0.9 });
+    for (let i = 0; i < 14; i++) {
+      const h = 40 + rng() * 90;
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(14, h, 14), skyMat);
+      tower.position.set(1500 + (i % 7) * 26, heightAt(1500 + (i % 7) * 26, -90 + Math.floor(i / 7) * 70) + h / 2, -90 + Math.floor(i / 7) * 70);
+      group.add(tower);
+    }
+    // Big Ben: clock tower with a pale face, at the London end.
+    const ben = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(12, 60, 12), new THREE.MeshStandardMaterial({ color: '#8a7a5a', roughness: 1 }));
+    shaft.position.y = 30;
+    const face = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 0.5), new THREE.MeshStandardMaterial({ color: '#f2ead8', roughness: 0.8 }));
+    face.position.set(0, 52, 6.2);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(7, 14, 4), new THREE.MeshStandardMaterial({ color: '#3a5a3a', roughness: 1 }));
+    spire.position.y = 67;
+    spire.rotation.y = Math.PI / 4;
+    ben.add(shaft);
+    ben.add(face);
+    ben.add(spire);
+    ben.position.set(-1650, heightAt(-1650, 0), 0);
+    group.add(ben);
   }
 
   return group;

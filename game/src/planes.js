@@ -259,7 +259,184 @@ function buildSpitfire() {
   return { group: g, props: [prop] };
 }
 
-const BUILDERS = { wright: buildWright, camel: buildCamel, spirit: buildSpirit, spitfire: buildSpitfire };
+// ---------------------------------------------------------------------------
+// Da Vinci's Ornithopter c. 1505 — wooden frame, canvas wings that flap.
+// The wings are hinge groups; the main loop flaps them (see syncPlane).
+// ---------------------------------------------------------------------------
+function buildOrnithopter() {
+  const g = new THREE.Group();
+  const wood = mat('#7a5a34');
+  const canvas = mat('#d8c9a3');
+  const leather = mat('#6b4a2a');
+  // Central frame: a long spar with the pilot slung beneath.
+  g.add(box(4.6, 0.22, 0.22, wood, 0, 0, 0));
+  g.add(box(0.22, 1.6, 0.22, wood, 1.4, -0.7, 0));
+  g.add(box(0.22, 1.6, 0.22, wood, -1.2, -0.7, 0));
+  // Pilot lying prone on the frame.
+  const pilot = cyl(0.28, 0.34, 1.7, leather, 0.1, -0.5, 0);
+  pilot.geometry.rotateZ(Math.PI / 2);
+  g.add(pilot);
+  g.add(sphere(0.26, mat('#c8a070'), 1.1, -0.4, 0));
+  // Tail fan.
+  g.add(box(1.6, 0.08, 1.8, canvas, -2.6, 0.3, 0));
+  g.add(box(0.08, 1.0, 0.08, wood, -2.6, 0.7, 0));
+  // Wings: two groups hinged at the frame.
+  function wing(sign) {
+    const w = new THREE.Group();
+    const membrane = box(2.4, 0.06, 7, canvas, 0.2, 0, sign * 3.6);
+    w.add(membrane);
+    w.add(box(0.12, 0.12, 7, wood, 1.1, 0.1, sign * 3.6));
+    w.add(box(0.12, 0.12, 7, wood, -0.7, 0.1, sign * 3.6));
+    for (let i = 0; i < 3; i++) {
+      w.add(box(0.08, 0.08, 1.4, wood, 1.3 - i * 0.8, 0, sign * 7.4));
+    }
+    g.add(w);
+    return w;
+  }
+  const leftWing = wing(1);
+  const rightWing = wing(-1);
+  return {
+    group: g,
+    props: [],
+    flap: [
+      { group: leftWing, phase: 0, amp: 0.45, speed: 7 },
+      { group: rightWing, phase: Math.PI, amp: 0.45, speed: 7 },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// B-17 Flying Fortress 1944 — four-engine heavy bomber, bare metal.
+// ---------------------------------------------------------------------------
+function buildB17() {
+  const g = new THREE.Group();
+  const metal = mat('#b8bcc0', { metalness: 0.6, roughness: 0.35 });
+  const olive = mat('#5a6b42');
+  const dark = mat('#3a3f45', { metalness: 0.4, roughness: 0.5 });
+  const body = fuselage(11.5, 0.95, 0.4, metal);
+  g.add(body);
+  // Big wings, olive top, metal underside.
+  g.add(box(3.2, 0.16, 17.5, olive, 0.4, 0.35, 0));
+  g.add(box(3.3, 0.1, 17.6, metal, 0.4, 0.24, 0));
+  // Four engines: nacelles + props on the wings.
+  const props = [];
+  for (const z of [-6.2, -2.6, 2.6, 6.2]) {
+    const nacelle = cyl(0.55, 0.55, 2.6, dark, 1.4, 0.3, z, 12);
+    nacelle.geometry.rotateZ(Math.PI / 2);
+    g.add(nacelle);
+    const prop = makeProp(1.5, 3, mat('#222222'));
+    prop.position.set(2.8, 0.3, z);
+    g.add(prop);
+    props.push(prop);
+  }
+  // Nose plexiglass + chin turret.
+  g.add(sphere(0.85, mat('#9fc4d8', { metalness: 0.3, roughness: 0.2 }), 5.6, 0, 0, 1, 1, 1));
+  g.add(sphere(0.4, dark, 4.9, -0.85, 0));
+  // Ball turret under the belly, top turret, tail gunner.
+  g.add(sphere(0.55, dark, -0.6, -1.05, 0));
+  g.add(sphere(0.45, dark, 1.8, 0.95, 0));
+  g.add(box(1.6, 0.9, 0.9, metal, -5.6, 0.1, 0));
+  // Tail: big fin + stabilisers, waist guns.
+  g.add(box(2.0, 0.14, 5.2, olive, -5.4, 0.2, 0));
+  g.add(box(1.8, 2.2, 0.16, olive, -5.5, 1.1, 0));
+  g.add(box(0.1, 0.1, 1.0, dark, -1.2, 0.1, -1.0));
+  g.add(box(0.1, 0.1, 1.0, dark, -1.2, 0.1, 1.0));
+  g.add(landingGear(dark, 1.8, 1.4, 0.6));
+  return { group: g, props };
+}
+
+// ---------------------------------------------------------------------------
+// Concorde 1969 — slender delta-wing supersonic liner, white + blue.
+// ---------------------------------------------------------------------------
+function buildConcorde() {
+  const g = new THREE.Group();
+  const white = mat('#e8e8e8', { metalness: 0.35, roughness: 0.35 });
+  const blue = mat('#1a3a8a', { metalness: 0.3, roughness: 0.4 });
+  const dark = mat('#2a2f36', { metalness: 0.5, roughness: 0.4 });
+  const body = fuselage(13.5, 0.55, 0.3, white);
+  g.add(body);
+  // Droop nose: a cone angled slightly down at the front.
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.2, 10), white);
+  nose.geometry.rotateZ(-Math.PI / 2);
+  nose.position.set(8.0, -0.25, 0);
+  nose.rotation.z = -0.08;
+  g.add(nose);
+  // Delta wing: two swept panels with blue tips.
+  for (const s of [-1, 1]) {
+    const panel = box(4.6, 0.1, 5.4, white, -1.2, -0.1, s * 3.4);
+    panel.rotation.y = s * 0.5;
+    g.add(panel);
+    const tip = box(1.2, 0.08, 1.6, blue, -2.6, -0.1, s * 5.6);
+    tip.rotation.y = s * 0.5;
+    g.add(tip);
+  }
+  // Blue cheatline along the fuselage.
+  g.add(box(12.5, 0.18, 0.06, blue, 0, 0.18, -0.5));
+  g.add(box(12.5, 0.18, 0.06, blue, 0, 0.18, 0.5));
+  // Four engine nacelles under the wings.
+  for (const z of [-3.4, -1.6, 1.6, 3.4]) {
+    const nac = cyl(0.42, 0.42, 3.4, dark, -0.6, -0.55, z, 10);
+    nac.geometry.rotateZ(Math.PI / 2);
+    g.add(nac);
+  }
+  // Tall tail fin with a blue band.
+  g.add(box(2.2, 3.4, 0.14, white, -6.2, 1.6, 0));
+  g.add(box(2.24, 0.9, 0.16, blue, -6.2, 2.4, 0));
+  // Cockpit windows.
+  g.add(box(1.1, 0.3, 0.9, dark, 5.9, 0.32, 0));
+  g.add(landingGear(dark, 2.0, 1.3, 0.55));
+  return { group: g, props: [] };
+}
+
+// ---------------------------------------------------------------------------
+// SR-71 Blackbird 1964 — long black dart, twin engines, edge of space.
+// ---------------------------------------------------------------------------
+function buildSR71() {
+  const g = new THREE.Group();
+  const black = mat('#15161a', { metalness: 0.65, roughness: 0.3 });
+  const dark = mat('#0a0b0d', { metalness: 0.6, roughness: 0.35 });
+  // Long blended fuselage: flattened, widened — the chines.
+  const body = fuselage(14.5, 0.5, 0.35, black);
+  body.scale.set(1, 0.55, 1.9);
+  g.add(body);
+  // Nose spike.
+  const spike = new THREE.Mesh(new THREE.ConeGeometry(0.42, 3.4, 10), black);
+  spike.geometry.rotateZ(-Math.PI / 2);
+  spike.position.set(8.6, 0, 0);
+  g.add(spike);
+  // Wings, swept hard back.
+  for (const s of [-1, 1]) {
+    const wing = box(5.2, 0.08, 4.6, black, -2.2, -0.05, s * 3.2);
+    wing.rotation.y = s * 0.62;
+    g.add(wing);
+  }
+  // Two huge engine nacelles with intake spikes.
+  for (const z of [-2.4, 2.4]) {
+    const nac = cyl(0.85, 0.85, 7.5, dark, -1.2, -0.1, z, 12);
+    nac.geometry.rotateZ(Math.PI / 2);
+    g.add(nac);
+    const intake = cyl(0.88, 0.88, 0.5, black, 2.6, -0.1, z, 12);
+    intake.geometry.rotateZ(Math.PI / 2);
+    g.add(intake);
+    const spikeIn = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 10), black);
+    spikeIn.geometry.rotateZ(-Math.PI / 2);
+    spikeIn.position.set(3.0, -0.1, z);
+    g.add(spikeIn);
+  }
+  // Twin canted tail fins.
+  for (const s of [-1, 1]) {
+    const fin = box(2.0, 2.6, 0.12, black, -6.4, 1.2, s * 1.1);
+    fin.rotation.x = s * 0.35;
+    g.add(fin);
+  }
+  // Two small dark canopies.
+  g.add(sphere(0.4, dark, 4.6, 0.28, 0, 1.6, 0.7, 0.9));
+  g.add(sphere(0.4, dark, 3.4, 0.28, 0, 1.6, 0.7, 0.9));
+  g.add(landingGear(dark, 2.2, 1.2, 0.5));
+  return { group: g, props: [] };
+}
+
+const BUILDERS = { ornithopter: buildOrnithopter, wright: buildWright, camel: buildCamel, spirit: buildSpirit, spitfire: buildSpitfire, b17: buildB17, concorde: buildConcorde, sr71: buildSR71 };
 
 export function buildPlane(type) {
   const cfg = PLANES[type];

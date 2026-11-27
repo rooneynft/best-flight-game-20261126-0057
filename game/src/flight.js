@@ -191,8 +191,17 @@ export function createFlight(planeCfg, heightAt, waterLevel, runway) {
       input.throttleUp = true;
       if (state.speed > planeCfg.takeoffSpeed * 0.95) input.pitchUp = true;
     } else {
-      if (altErr > 6) input.pitchUp = true;
-      else if (altErr < -6) input.pitchDown = true;
+      // Climb hard when far from the target altitude; ease onto it when
+      // close, so fast planes stop porpoising through rings. The ease-in
+      // zone scales with speed (a jet needs more room to level off).
+      const easeZone = Math.max(12, state.speed * 0.25);
+      if (altErr > easeZone) input.pitchUp = true;
+      else if (altErr < -easeZone) input.pitchDown = true;
+      else {
+        const wantPitch = clamp(altErr * 0.02, -0.55, 0.55);
+        if (state.pitch < wantPitch - 0.04) input.pitchUp = true;
+        else if (state.pitch > wantPitch + 0.04) input.pitchDown = true;
+      }
       if (state.speed < planeCfg.maxSpeed * 0.72) input.throttleUp = true;
       else if (state.speed > planeCfg.maxSpeed * 0.85) input.throttleDown = true;
     }

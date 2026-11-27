@@ -13,10 +13,15 @@ import { createMission, getUnlocked, unlockAfter } from './missions.js';
 
 const params = new URLSearchParams(location.search);
 const SHOT_PRESETS = {
-  cover: { plane: 'spitfire', t: 16 },
+  cover: { plane: 'sr71', t: 14 },
+  ornithopter: { plane: 'ornithopter', t: 30 },
   wright: { plane: 'wright', t: 12 },
   camel: { plane: 'camel', t: 14 },
   spirit: { plane: 'spirit', t: 22 },
+  spitfire: { plane: 'spitfire', t: 16 },
+  b17: { plane: 'b17', t: 14 },
+  concorde: { plane: 'concorde', t: 14 },
+  sr71: { plane: 'sr71', t: 14 },
 };
 const shotName = params.get('shot');
 const demoMode = params.get('demo') === '1';
@@ -34,8 +39,8 @@ screens.innerHTML = `
   <div id="screen-title" class="screen">
     <h1>THROUGH THE AGES</h1>
     <p class="sub">Museum Terbang — fly the classics, era by era</p>
-    <p class="desc">From the first powered hop at Kitty Hawk to the defence of Dover.
-    Every aircraft flies the way it really did: slow, twitchy, thirsty, or fast.</p>
+    <p class="desc">From Leonardo's dream over Florence to the edge of space.
+    Every aircraft flies the way it really did: slow, twitchy, thirsty, or faster than sound.</p>
     <div class="btn-row">
       <button id="btn-hangar">Hangar — Choose Aircraft</button>
       <button id="btn-how">How to Fly</button>
@@ -136,7 +141,7 @@ function startMission(id) {
   disposeScene();
   if (mission) mission.dispose();
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(ERAS[eraId].fog, 500, 2800);
+  scene.fog = new THREE.Fog(ERAS[eraId].fog, ERAS[eraId].fogNear ?? 500, ERAS[eraId].fogFar ?? 2800);
   const terrain = buildTerrain(eraId);
   scene.add(terrain.group);
   scene.add(buildDecor(era, terrain.heightAt));
@@ -259,12 +264,18 @@ function togglePause() {
 let endedShown = false;
 let last = performance.now();
 
+let flapTime = 0;
 function syncPlane(dt) {
   const s = flight.state;
   planeBuilt.group.position.set(s.pos.x, s.pos.y, s.pos.z);
   planeBuilt.group.rotation.order = 'YXZ';
   planeBuilt.group.rotation.set(s.roll, s.heading, s.pitch);
   for (const p of planeBuilt.props) p.rotation.x += (0.4 + s.throttle * 28) * dt;
+  // Ornithopter wings flap; faster with throttle.
+  flapTime += dt;
+  for (const w of planeBuilt.flap || []) {
+    w.group.rotation.x = Math.sin(flapTime * w.speed * (0.5 + s.throttle) + w.phase) * w.amp;
+  }
 }
 
 function loop(now) {
@@ -329,7 +340,8 @@ function runSelfTest() {
       crashed: flight.state.crashed,
     };
     let crashed = flight.state.crashed;
-    for (let i = 0; i < 600 && !crashed; i++) {
+    // 1200 steps (40 s) so even the slow Ornithopter reaches the ground.
+    for (let i = 0; i < 1200 && !crashed; i++) {
       flight.step(dt, {
         throttleUp: false,
         throttleDown: true,
